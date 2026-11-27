@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>RookWave — Шахматный Анализатор</title>
+
+<!-- PWA (Android / Desktop) -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0c0c0e">
+
+<!-- PWA (iOS Safari Home Screen) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RookWave">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+<!-- Icons -->
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+
+<link rel="stylesheet" href="./css/style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"
+        onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js';document.head.appendChild(s);"></script>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="topbar">
+  <div class="brand">
+    <span id="sf-dot" class="status-dot"></span>
+    <span class="brand-title">RookWave</span>
+    <span id="sf-status" class="brand-sub">Stockfish 10</span>
+  </div>
+  <div class="top-actions">
+    <button id="btn-sound" class="btn-icon" title="Звук" aria-label="Звук">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
+    <button id="btn-flip" class="btn-icon" title="Перевернуть" aria-label="Перевернуть доску">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+    </button>
+    <button id="btn-reset" class="btn-icon" title="Новая партия" aria-label="Новая партия">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+    </button>
+    <button id="btn-import" class="btn-icon" title="Импорт PGN/FEN" aria-label="Импорт PGN или FEN">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+    <button id="btn-export" class="btn-icon" title="Экспорт PGN" aria-label="Экспорт PGN">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </button>
+    <button id="btn-install" class="btn-icon btn-install" style="display:none;" title="Установить" aria-label="Установить приложение">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- SCREENS — only one visible at a time, controlled by bottom nav -->
+<main class="app-main">
+
+  <!-- SCREEN: BOARD (default) -->
+  <section class="screen active" id="screen-board">
+    <!-- Player bar: Black -->
+    <div class="player-bar" id="top-player-bar">
+      <div class="player-info">
+        <span class="player-piece">♚</span>
+        <span class="player-name" id="top-player-name">Чёрные</span>
+      </div>
+      <div class="player-captured-wrap">
+        <div class="captured-box" id="top-captured"></div>
+        <span class="material-diff" id="top-material-diff" style="display:none;"></span>
+      </div>
+    </div>
+
+    <!-- Board + eval -->
+    <div class="board-area">
+      <div id="eval-bar" class="eval-bar">
+        <div id="eval-fill" class="eval-fill"></div>
+        <div id="eval-top" class="eval-text top"></div>
+        <div id="eval-bottom" class="eval-text bottom">0.0</div>
+      </div>
+      <div id="board-wrap" class="board-wrap">
+        <div id="board-grid" class="board-grid"></div>
+        <svg id="board-svg" class="board-svg" viewBox="0 0 800 800"></svg>
+      </div>
+    </div>
+
+    <!-- Player bar: White -->
+    <div class="player-bar" id="bottom-player-bar">
+      <div class="player-info">
+        <span class="player-piece">♔</span>
+        <span class="player-name" id="bottom-player-name">Белые</span>
+      </div>
+      <div class="player-captured-wrap">
+        <div class="captured-box" id="bottom-captured"></div>
+        <span class="material-diff" id="bottom-material-diff" style="display:none;"></span>
+      </div>
+    </div>
+
+    <!-- Move navigation strip -->
+    <div class="move-nav">
+      <button id="btn-first" class="nav-btn nav-btn-step" title="В начало" aria-label="В начало">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+      </button>
+      <button id="btn-prev" class="nav-btn nav-btn-main" title="Назад" aria-label="Назад">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+
+      <div id="nav-move-indicator" class="nav-move-pill" title="Список ходов">
+        <div class="nav-move-main">
+          <span id="nav-move-san" class="nav-move-san">Начало</span>
+          <span id="nav-move-badge" class="nav-move-badge" style="display:none;"></span>
+          <span id="nav-move-eval" class="nav-move-eval">0.0</span>
+        </div>
+        <span id="ply-counter" class="ply-label">0 / 0</span>
+      </div>
+
+      <button id="btn-next" class="nav-btn nav-btn-main" title="Вперёд" aria-label="Вперёд">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button id="btn-last" class="nav-btn nav-btn-step" title="В конец" aria-label="В конец">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+      </button>
+    </div>
+
+    <!-- Engine Auto-Review HUD Banner -->
+    <div id="review-banner" class="review-banner" style="display:none;">
+      <div class="review-banner-header">
+        <div class="review-banner-left">
+          <div class="spinner-sm"></div>
+          <span id="review-banner-status">Анализ партии Stockfish...</span>
+        </div>
+        <div class="review-banner-right">
+          <span id="review-banner-ply" class="review-banner-counter">0 / 0</span>
+          <span id="review-banner-pct" class="review-banner-badge">0%</span>
+          <button id="btn-banner-cancel" class="btn-cancel-sm" title="Остановить анализ" aria-label="Остановить анализ">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="review-banner-track">
+        <div id="review-banner-fill" class="review-banner-fill"></div>
+      </div>
+    </div>
+
+    <!-- Coach card (compact, below board) -->
+    <div class="coach-strip" id="coach-strip">
+      <div class="coach-head" id="coach-head" style="display:none;">
+        <span id="coach-badge" class="coach-badge"></span>
+        <strong id="coach-move-san" class="coach-san"></strong>
+        <span id="move-eval-info" class="eval-pill"></span>
+      </div>
+      <div id="coach-text" class="coach-text">Сделайте ход или запустите анализ.</div>
+      <div class="coach-actions-row">
+        <div id="coach-actions" class="coach-actions" style="display:none;">
+          <button id="btn-show-best" class="btn-sm">Лучший ход</button>
+          <button id="btn-play-best" class="btn-sm accent">Сыграть</button>
+        </div>
+        <button id="btn-coach-open-report" class="btn-coach-report" style="display:none;" title="Открыть отчёт о партии">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Отчёт о партии</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN: REVIEW -->
+  <section class="screen" id="screen-review">
+    <div class="screen-scroll">
+      <div class="section-card">
+        <button id="btn-review" class="btn-review">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Полный анализ партии</span>
+        </button>
+        <button id="btn-cancel-review" class="btn-cancel" style="display:none;">Остановить</button>
+        <div id="review-progress" class="progress-bar" style="display:none;">
+          <div id="review-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div id="review-summary" class="section-card" style="display:none;">
+        <div class="acc-row">
+          <div class="acc-card">
+            <div class="acc-label">Белые</div>
+            <div class="acc-value" id="acc-white">—</div>
+            <div class="acc-meter"><div class="acc-fill white-fill" id="acc-bar-white"></div></div>
+          </div>
+          <span class="acc-vs">vs</span>
+          <div class="acc-card">
+            <div class="acc-label">Чёрные</div>
+            <div class="acc-value" id="acc-black">—</div>
+            <div class="acc-meter"><div class="acc-fill black-fill" id="acc-bar-black"></div></div>
+          </div>
+        </div>
+        <table class="cat-table" id="cat-table"></table>
+      </div>
+
+      <!-- Game Report button -->
+      <div class="section-card report-card-wrap" id="card-open-report" style="display:none;">
+        <button id="btn-open-report" class="btn-report-main">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <div class="btn-report-text">
+            <span class="btn-report-title">Открыть отчёт о партии</span>
+            <span class="btn-report-sub">Рейтинг ELO, точность и разбор ключевых фаз</span>
+          </div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+
+      <!-- Eval graph -->
+      <div class="section-card">
+        <div class="card-label">
+          <span id="opening-name">Начальная позиция</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="eval-chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN: ANALYSIS -->
+  <section class="screen" id="screen-analysis">
+    <div class="screen-scroll">
+      <div class="section-card">
+        <div class="card-label">
+          <span>Движок</span>
+          <span id="sf-speed" class="speed-mono">d0 • 0 kN/s</span>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="slider-row">
+          <span>Глубина</span>
+          <strong id="depth-val">14</strong>
+        </div>
+        <input id="depth-slider" type="range" min="8" max="22" value="14">
+        <div class="slider-row" style="margin-top:12px;">
+          <span>Линии (MultiPV)</span>
+          <strong id="lines-val">3</strong>
+        </div>
+        <input id="lines-slider" type="range" min="1" max="5" value="3">
+      </div>
+
+      <div class="section-card">
+        <div class="card-label"><span>Стиль игры</span></div>
+        <div class="style-bar" id="style-bar">
+          <button class="style-chip" data-style="slow">Спокойный</button>
+          <button class="style-chip active" data-style="balanced">Баланс</button>
+          <button class="style-chip" data-style="aggressive">Агрессив</button>
+          <button class="style-chip" data-style="suicidal">Риск</button>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="card-label"><span>Варианты</span></div>
+        <div id="pv-list" class="pv-list">
+          <div class="pv-line">
+            <span class="pv-score">0.0</span>
+            <span class="pv-moves">Ожидание…</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN: MOVES -->
+  <section class="screen" id="screen-moves">
+    <div class="screen-scroll">
+      <div class="section-card">
+        <div class="card-label"><span>Нотация</span></div>
+        <div id="moves-list" class="moves-list"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="card-label"><span>Заметка</span></div>
+        <textarea id="user-note" class="note-input" placeholder="Комментарий к ходу…"></textarea>
+      </div>
+
+      <div class="section-card">
+        <div class="card-label"><span>Примеры партий</span></div>
+        <div class="sample-row">
+          <button class="sample-btn" data-sample="opera">Партия в Опере</button>
+          <button class="sample-btn" data-sample="kasparov">Каспаров</button>
+          <button class="sample-btn" data-sample="blunder">Зевки</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- BOTTOM NAVIGATION PILL -->
+<nav class="bottom-nav" id="bottom-nav">
+  <button class="bnav-btn active" data-screen="screen-board">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+    <span>Доска</span>
+  </button>
+  <button class="bnav-btn" data-screen="screen-review">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M6 20V4M18 20v-6"/></svg>
+    <span>Обзор</span>
+  </button>
+  <button class="bnav-btn" data-screen="screen-analysis">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Анализ</span>
+  </button>
+  <button class="bnav-btn" data-screen="screen-moves">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+    <span>Ходы</span>
+  </button>
+</nav>
+
+<!-- BLOCKING FULL-GAME ANALYSIS OVERLAY (Chess.com caliber) -->
+<div id="analysis-overlay" class="analysis-overlay" style="display:none;">
+  <div class="analysis-overlay-card">
+    <div class="analysis-overlay-header">
+      <div class="analysis-overlay-badge">
+        <div class="spinner-sm"></div>
+        <span>Stockfish</span>
+      </div>
+      <span id="overlay-depth" class="overlay-depth-pill">Глубина 16</span>
+    </div>
+
+    <div class="analysis-overlay-body">
+      <h3 class="analysis-overlay-title">Анализ партии</h3>
+      <p id="overlay-status" class="analysis-overlay-sub">Подготовка позиций и расчёт вариантов…</p>
+
+      <div class="analysis-progress-wrap">
+        <div class="analysis-progress-meta">
+          <span id="overlay-counter" class="analysis-counter">Анализ: <strong id="overlay-ply">0</strong> / <span id="overlay-total">0</span> ход</span>
+          <span id="overlay-pct" class="analysis-pct">0%</span>
+        </div>
+        <div class="analysis-progress-track">
+          <div id="overlay-fill" class="analysis-progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div id="overlay-error" class="analysis-error-box" style="display:none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="overlay-error-text">Произошла ошибка при анализе</span>
+      </div>
+    </div>
+
+    <div class="analysis-overlay-footer">
+      <button id="btn-overlay-cancel" class="btn-cancel-review" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <span>Отмена</span>
+      </button>
+      <button id="btn-overlay-error-close" class="btn-sm" type="button" style="display:none;">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div id="import-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <strong>Импорт PGN / FEN</strong>
+      <button id="btn-close-import" class="modal-x" aria-label="Закрыть">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <label class="btn-file">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      <span>Выбрать файл .pgn</span>
+      <input id="pgn-file" type="file" accept=".pgn,.txt" style="display:none;">
+    </label>
+    <textarea id="import-text" placeholder="Вставьте текст партии в формате PGN или нотацию FEN…"></textarea>
+    <div class="modal-footer">
+      <button id="btn-cancel-import" class="btn-sm">Отмена</button>
+      <button id="btn-do-import" class="btn-sm accent">Загрузить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div id="export-modal" class="modal-backdrop">
+  <div class="modal export-modal-box">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <strong>Экспорт PGN</strong>
+        <span class="export-platform-tag">Стандарт Lichess &amp; Chess.com</span>
+      </div>
+      <button id="btn-close-export" class="modal-x" aria-label="Закрыть">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Game Meta Badge -->
+    <div class="export-meta-badge" id="export-meta-badge">
+      <span id="export-game-info">RookWave Analysis</span>
+      <span id="export-move-info" class="meta-mono">0 ходов</span>
+    </div>
+
+    <!-- Analysis Action Card -->
+    <div class="export-analysis-card" id="export-analysis-card">
+      <div class="export-analysis-head">
+        <span id="export-analysis-status" class="analysis-status-text">Оценки ходов Stockfish [%eval]</span>
+        <button id="btn-export-analyze" class="btn-sm accent">Анализ партии</button>
+      </div>
+      <div id="export-review-progress" class="progress-bar" style="display:none; margin-top:8px;">
+        <div id="export-review-fill" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- Move-by-move evaluated analysis list -->
+    <div class="export-moves-section">
+      <div class="card-label" style="margin-bottom:6px;">
+        <span>Разбор ходов по порядку</span>
+        <span id="export-moves-counter" class="speed-mono">0 ходов</span>
+      </div>
+      <div class="export-moves-breakdown" id="export-moves-breakdown">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+
+    <!-- PGN Output -->
+    <div class="card-label" style="margin-bottom:4px;">
+      <span>Текст PGN</span>
+    </div>
+    <textarea id="export-text" readonly placeholder="Текст PGN будет сгенерирован автоматически…"></textarea>
+
+    <!-- Footer Actions -->
+    <div class="modal-footer">
+      <div class="footer-btn-group">
+        <button id="btn-copy-pgn" class="btn-sm accent">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span>Копировать PGN</span>
+        </button>
+        <button id="btn-download-pgn" class="btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Скачать .pgn</span>
+        </button>
+        <button id="btn-export-open-report" class="btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Отчёт о партии</span>
+        </button>
+      </div>
+      <button id="btn-share-pgn" class="btn-sm" style="display:none;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        <span>Поделиться</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Game Report Modal -->
+<div id="report-modal" class="modal-backdrop">
+  <div class="modal report-modal-box">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <strong>Отчёт о партии</strong>
+        <span class="export-platform-tag">Анализ &amp; Рейтинг</span>
+      </div>
+      <button id="btn-close-report" class="modal-x" aria-label="Закрыть">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="report-modal-content" class="report-content-scroll">
+      <!-- Populated dynamically -->
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <button id="btn-copy-report" class="btn-sm accent">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Копировать отчёт</span>
+      </button>
+      <button id="btn-report-close-footer" class="btn-sm">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- Copy Toast Notification -->
+<div id="export-toast" class="export-toast">PGN скопирован</div>
+
+<!-- Promotion Modal -->
+<div id="promo-modal" class="modal-backdrop">
+  <div class="modal promo-modal-box">
+    <strong>Выберите фигуру</strong>
+    <div class="promo-grid" id="promo-grid"></div>
+  </div>
+</div>
+
+<!-- Scripts -->
+<script defer src="./js/constants.js"></script>
+<script defer src="./js/sound.js"></script>
+<script defer src="./js/classifier.js"></script>
+<script defer src="./js/engine.js"></script>
+<script defer src="./js/state.js"></script>
+<script defer src="./js/dom.js"></script>
+<script defer src="./js/renderer.js"></script>
+<script defer src="./js/analysis.js"></script>
+<script defer src="./js/moves.js"></script>
+<script defer src="./js/pgn.js"></script>
+<script defer src="./js/input.js"></script>
+<script defer src="./js/pwa.js"></script>
+<script defer src="./js/app.js"></script>
+</body>
+</html>
